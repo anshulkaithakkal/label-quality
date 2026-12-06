@@ -1,7 +1,7 @@
 """Anshul's Confident Learning core vs. cleanlab 2.9.0 (the only oracle).
 
-Functions under test (written by hand in lq/cl/; this module is skipped until
-both exist):
+Functions under test (written by hand in lq/cl/; this module is skipped only
+while neither file exists, after that any import error is a failure):
 
     lq.cl.thresholds.per_class_thresholds(labels, pred_probs) -> (k,) float
     lq.cl.confident_joint.confident_joint(labels, pred_probs, thresholds) -> (k, k) int
@@ -43,21 +43,24 @@ version: ``get_confident_thresholds`` and ``compute_confident_joint``):
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import cleanlab
 import numpy as np
 import pytest
+from cleanlab.count import compute_confident_joint, get_confident_thresholds
 
-try:
-    from lq.cl.confident_joint import confident_joint
-    from lq.cl.thresholds import per_class_thresholds
-except ImportError:
+# Decide by file existence, not by catching ImportError: a typo or misnamed
+# function in existing code must fail here, not look like "not written yet".
+CL_DIR = Path(__file__).resolve().parents[1] / "lq" / "cl"
+if not any((CL_DIR / name).is_file() for name in ("thresholds.py", "confident_joint.py")):
     pytest.skip(
-        "lq.cl.thresholds.per_class_thresholds / lq.cl.confident_joint.confident_joint "
-        "not written yet",
+        "lq/cl/thresholds.py and lq/cl/confident_joint.py not written yet",
         allow_module_level=True,
     )
 
-import cleanlab
-from cleanlab.count import compute_confident_joint, get_confident_thresholds
+from lq.cl.confident_joint import confident_joint  # noqa: E402
+from lq.cl.thresholds import per_class_thresholds  # noqa: E402
 
 assert cleanlab.__version__ == "2.9.0", "oracle behaviour above was read from cleanlab 2.9.0"
 

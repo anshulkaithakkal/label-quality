@@ -7,7 +7,7 @@ Outputs (in ``out_dir``):
     pred_probs.npy   (50000, 10) float64, each row from a model that never saw it
     fold_ids.npy     (50000,)    which held-out fold produced each row
     labels.npy       (50000,)    the noisy labels the models were trained on
-    config.json      resolved config + seed, label set, class counts, versions
+    config.json      resolved config + seed, label set, class counts, versions, git commit
 
 Synthetic mode: if the config has a ``data.inject_noise`` block, ``data.label_set``
 must be ``clean_label``; noise of the given ``kind`` (uniform | class_conditional)
@@ -23,6 +23,7 @@ import argparse
 import json
 import platform
 import random
+import subprocess
 import time
 import warnings
 from pathlib import Path
@@ -35,7 +36,13 @@ import yaml
 from lq.data.cifar10n import load_cifar10n
 from lq.noise import class_conditional_noise_matrix, inject_noise, uniform_noise_matrix
 from lq.probs.cv import cross_val_pred_probs
-from lq.probs.features import WEIGHTS, extract_resnet50_features, resolve_device
+from lq.probs.features import (
+    BACKBONE,
+    WEIGHTS,
+    extract_resnet50_features,
+    feature_cache_path,
+    resolve_device,
+)
 from lq.probs.models import tuned_logreg
 
 
@@ -43,6 +50,27 @@ def seed_everything(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+
+
+def git_state() -> dict:
+    """Commit hash of this repo, and whether tracked files differ from it (None if no git)."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args],
+            cwd=Path(__file__).resolve().parent,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    try:
+        return {
+            "git_commit": git("rev-parse", "HEAD"),
+            "git_dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
+        }
+    except (OSError, subprocess.CalledProcessError):
+        return {"git_commit": None, "git_dirty": None}
 
 
 def make_synthetic_labels(
@@ -104,6 +132,7 @@ def main() -> None:
     args = parser.parse_args()
     cfg = yaml.safe_load(args.config.read_text())
     seed_everything(cfg["seed"])
+    git = git_state()  # at start: the code this run loaded, even if commits land meanwhile
 
     ds = load_cifar10n(cfg["data"]["root"], cfg["data"]["label_set"])
     labels = ds.noisy_labels
@@ -121,9 +150,9 @@ def main() -> None:
             f"{int(error_mask.sum())} labels flipped"
         )
 
-    # Features: deterministic given the weights, so cache them across runs.
+    # Features: deterministic given backbone, weights and image size, so cache on those.
     fcfg = cfg["features"]
-    cache = Path(fcfg["cache"])
+    cache = feature_cache_path(fcfg["cache"], fcfg["image_size"])
     feature_device = None
     if cache.exists():
         feats = np.load(cache)
@@ -179,7 +208,10 @@ def main() -> None:
         "n": int(len(labels)),
         "k": k,
         "noisy_label_class_counts": np.bincount(labels, minlength=k).tolist(),
+        "backbone": BACKBONE,
         "backbone_weights": str(WEIGHTS),
+        "feature_cache": str(cache),
+        **git,
         "per_fold": per_fold,
         "versions": {
             "python": platform.python_version(),
