@@ -1,0 +1,15 @@
+# environments
+.venv/
+
+# downloaded data (CIFAR-10N labels are CC BY-NC 4.0; never commit)
+/data/
+
+# generated outputs (features, pred_probs, fold ids)
+/artifacts/
+
+# python / tooling
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
