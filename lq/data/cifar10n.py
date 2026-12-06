@@ -19,9 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-LABELS_URL = (
-    "https://raw.githubusercontent.com/UCSC-REAL/cifar-10-100n/main/data/CIFAR-10_human.pt"
-)
+LABELS_URL = "https://raw.githubusercontent.com/UCSC-REAL/cifar-10-100n/main/data/CIFAR-10_human.pt"
 LABELS_SHA256 = "873e69c39cb9b5e97fb6bae2d60bb59b38a5cbc31d2b868f7903dcb2b9dd2310"
 LABEL_SETS = (
     "clean_label",
