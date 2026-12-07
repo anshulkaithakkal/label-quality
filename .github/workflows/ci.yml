@@ -31,6 +31,6 @@ jobs:
           ruff format --check .
 
       # CIFAR-10 / CIFAR-10N are not downloaded in CI: the data-dependent loader
-      # tests skip, and tests/test_cl_vs_cleanlab.py skips until lq/cl/ exists.
+      # tests skip, and each tests/test_cl_*.py skips until its lq/cl/ file exists.
       - name: Pytest
         run: pytest -q -rs
