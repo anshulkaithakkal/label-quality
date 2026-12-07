@@ -7,15 +7,24 @@ Outputs (in ``out_dir``):
     pred_probs.npy   (50000, 10) float64, each row from a model that never saw it
     fold_ids.npy     (50000,)    which held-out fold produced each row
     labels.npy       (50000,)    the noisy labels the models were trained on
-    config.json      resolved config + seed, label set, class counts, versions
+    true_labels.npy  (50000,)    CIFAR-10's labels, for evaluation only (never trained on)
+    config.json      resolved config + seed, label set, class counts, versions, git commit
+
+Synthetic mode: if the config has a ``data.inject_noise`` block, ``data.label_set``
+must be ``clean_label``; noise of the given ``kind`` (uniform | class_conditional)
+and ``rate`` is injected with ``seed`` (see ``lq.noise``) and the models are
+trained on the result.
+
+Read the outputs back with ``lq.data.runs.load_run``, which also derives the error
+mask and noise matrix from ``labels`` and ``true_labels``.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import platform
 import random
+import subprocess
 import time
 import warnings
 from pathlib import Path
@@ -26,8 +35,16 @@ import torch
 import yaml
 
 from lq.data.cifar10n import load_cifar10n
+from lq.data.labels import cifar10n_label_source
+from lq.data.runs import Run, save_run
 from lq.probs.cv import cross_val_pred_probs
-from lq.probs.features import WEIGHTS, extract_resnet50_features, resolve_device
+from lq.probs.features import (
+    BACKBONE,
+    WEIGHTS,
+    extract_resnet50_features,
+    feature_cache_path,
+    resolve_device,
+)
 from lq.probs.models import tuned_logreg
 
 
@@ -35,6 +52,27 @@ def seed_everything(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+
+
+def git_state() -> dict:
+    """Commit hash of this repo, and whether tracked files differ from it (None if no git)."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args],
+            cwd=Path(__file__).resolve().parent,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    try:
+        return {
+            "git_commit": git("rev-parse", "HEAD"),
+            "git_dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
+        }
+    except (OSError, subprocess.CalledProcessError):
+        return {"git_commit": None, "git_dirty": None}
 
 
 def fold_report(models, feats, labels, fold_ids, Cs) -> list[dict]:
@@ -77,17 +115,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--config", required=True, type=Path)
     args = parser.parse_args()
-    cfg = yaml.safe_load(args.config.read_text())
+    make_pred_probs(yaml.safe_load(args.config.read_text()), args.config)
+
+
+def make_pred_probs(cfg: dict, config_path: Path) -> None:
     seed_everything(cfg["seed"])
+    git = git_state()  # at start: the code this run loaded, even if commits land meanwhile
 
     ds = load_cifar10n(cfg["data"]["root"], cfg["data"]["label_set"])
-    labels = ds.noisy_labels
-    k = int(labels.max()) + 1
-    print(f"Loaded {len(labels)} images; label set {ds.label_set!r}; k={k}")
+    source = cifar10n_label_source(ds, cfg["data"].get("inject_noise"))
+    # Train on source.labels only; source.true_labels is just saved for evaluation.
+    labels, k = source.labels, source.n_classes
+    print(f"Loaded {len(labels)} images; k={k}; labels: {source.description}")
 
-    # Features: deterministic given the weights, so cache them across runs.
+    # Features: deterministic given backbone, weights and image size, so cache on those.
     fcfg = cfg["features"]
-    cache = Path(fcfg["cache"])
+    cache = feature_cache_path(fcfg["cache"], fcfg["image_size"])
     feature_device = None
     if cache.exists():
         feats = np.load(cache)
@@ -132,18 +175,16 @@ def main() -> None:
         print(f"  fold {row['fold']}: C={row['C']}")
     check_memorisation(per_fold, cfg.get("sanity", {}).get("expected_noise_rate"))
 
-    out = Path(cfg["out_dir"])
-    out.mkdir(parents=True, exist_ok=True)
-    np.save(out / "pred_probs.npy", pred_probs)
-    np.save(out / "fold_ids.npy", fold_ids)
-    np.save(out / "labels.npy", labels)
     resolved = {
         **cfg,
-        "config_path": str(args.config),
+        "config_path": str(config_path),
         "n": int(len(labels)),
         "k": k,
         "noisy_label_class_counts": np.bincount(labels, minlength=k).tolist(),
+        "backbone": BACKBONE,
         "backbone_weights": str(WEIGHTS),
+        "feature_cache": str(cache),
+        **git,
         "per_fold": per_fold,
         "versions": {
             "python": platform.python_version(),
@@ -154,8 +195,9 @@ def main() -> None:
             "feature_device": feature_device,  # None = features loaded from cache
         },
     }
-    (out / "config.json").write_text(json.dumps(resolved, indent=2))
-    print(f"Wrote {out}/pred_probs.npy {pred_probs.shape}, fold_ids.npy, labels.npy, config.json")
+    out = cfg["out_dir"]
+    save_run(out, Run(**vars(source), pred_probs=pred_probs, fold_ids=fold_ids, config=resolved))
+    print(f"Wrote run to {out}: pred_probs {pred_probs.shape}")
 
 
 if __name__ == "__main__":
