@@ -3,6 +3,7 @@
 from lq.noise.inject import (
     class_conditional_noise_matrix,
     inject_noise,
+    make_noise_matrix,
     uniform_noise_matrix,
     validate_noise_matrix,
 )
@@ -10,6 +11,7 @@ from lq.noise.inject import (
 __all__ = [
     "class_conditional_noise_matrix",
     "inject_noise",
+    "make_noise_matrix",
     "uniform_noise_matrix",
     "validate_noise_matrix",
 ]

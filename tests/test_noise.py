@@ -6,6 +6,7 @@ import pytest
 from lq.noise import (
     class_conditional_noise_matrix,
     inject_noise,
+    make_noise_matrix,
     uniform_noise_matrix,
     validate_noise_matrix,
 )
@@ -24,8 +25,8 @@ def labels():
 
 def matrices(rate):
     return {
-        "uniform": uniform_noise_matrix(K, rate),
-        "class_conditional": class_conditional_noise_matrix(K, rate, seed=SEED),
+        kind: make_noise_matrix(kind, K, rate, seed=SEED)
+        for kind in ("uniform", "class_conditional")
     }
 
 
@@ -107,6 +108,18 @@ def test_matrices_are_column_stochastic():
 def test_invalid_matrix_raises(T):
     with pytest.raises(ValueError):
         inject_noise(np.array([0, 0, 0]), T, seed=SEED)
+
+
+def test_noise_kind():
+    np.testing.assert_array_equal(
+        make_noise_matrix("uniform", K, 0.2, seed=SEED), uniform_noise_matrix(K, 0.2)
+    )
+    np.testing.assert_array_equal(
+        make_noise_matrix("class_conditional", K, 0.2, seed=SEED),
+        class_conditional_noise_matrix(K, 0.2, seed=SEED),
+    )
+    with pytest.raises(ValueError, match="unknown noise kind"):
+        make_noise_matrix("pairflip", K, 0.2, seed=SEED)
 
 
 def test_bad_rate_or_labels_raise():

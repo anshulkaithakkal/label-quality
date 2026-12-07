@@ -1,6 +1,6 @@
 # SYNTHETIC EXPERIMENT: labels are CIFAR-10 clean_label + injected uniform noise
-# at rate 0.2 (lq.noise), NOT a CIFAR-10N human label set. The error mask is
-# known exactly and saved next to pred_probs. Same pipeline as
+# at rate 0.2 (lq.noise), NOT a CIFAR-10N human label set. The true labels
+# are saved next to pred_probs, so the error mask is known exactly. Same pipeline as
 # configs/cifar10n_resnet50.yaml (cached features, C tuned per fold on the noisy labels).
 name: synthetic_uniform_20_resnet50
 seed: 0

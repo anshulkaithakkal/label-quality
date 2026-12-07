@@ -44,6 +44,15 @@ def class_conditional_noise_matrix(
     return T
 
 
+def make_noise_matrix(kind: str, k: int, rate: float, seed: int) -> np.ndarray:
+    """The noise matrix for ``kind``: "uniform" (which ignores ``seed``) or "class_conditional"."""
+    if kind == "uniform":
+        return uniform_noise_matrix(k, rate)
+    if kind == "class_conditional":
+        return class_conditional_noise_matrix(k, rate, seed=seed)
+    raise ValueError(f"unknown noise kind {kind!r}")
+
+
 def inject_noise(
     labels: np.ndarray, noise_matrix: np.ndarray, seed: int
 ) -> tuple[np.ndarray, np.ndarray]:
