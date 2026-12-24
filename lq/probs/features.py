@@ -7,6 +7,8 @@ cross-validated classifier that sits on top.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -14,7 +16,19 @@ from torchvision.models import ResNet50_Weights, resnet50
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
+BACKBONE = "resnet50"
 WEIGHTS = ResNet50_Weights.IMAGENET1K_V2
+
+
+def feature_cache_path(
+    base: str | Path, image_size: int, backbone: str = BACKBONE, weights: str = WEIGHTS.name
+) -> Path:
+    """Cache file for these extraction settings: ``base`` plus a suffix naming them.
+
+    Different settings get different files, so stale features are never loaded.
+    """
+    base = Path(base)
+    return base.with_name(f"{base.stem}__{backbone}-{weights}-{image_size}px{base.suffix}")
 
 
 def resolve_device(device: str = "auto") -> torch.device:

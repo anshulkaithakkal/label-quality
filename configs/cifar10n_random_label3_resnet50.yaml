@@ -1,0 +1,33 @@
+# Out-of-sample pred_probs for the CIFAR-10N training set.
+# Frozen ImageNet ResNet-50 features -> StandardScaler + LogisticRegression,
+# stratified k-fold on the noisy labels. C is chosen per outer fold by an inner
+# CV on that fold's training rows (log-loss vs the noisy labels only).
+name: cifar10n_random_label3_resnet50
+seed: 0
+
+data:
+  root: data                 # CIFAR-10 images + CIFAR-10N labels are downloaded here
+  label_set: random_label3     # one of: aggre_label, worse_label, random_label1/2/3, clean_label
+
+features:
+  batch_size: 64
+  device: auto               # auto | cuda | cpu
+  image_size: 224
+  cache: artifacts/features/resnet50_cifar10_train.npy
+
+cv:
+  n_splits: 5
+  inner_splits: 3
+  logreg_Cs: [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.1]
+  logreg_max_iter: 1000
+  n_jobs: 2                  # parallel inner fits, each with its own feature copy; 6 ran out of RAM on 16 GB
+
+sanity:
+  # Warn if a fold's training accuracy on the noisy labels exceeds
+  # 1 - expected_noise_rate (the model is memorising label noise).
+  # Used ONLY for this warning, never for fitting. null skips the check. Set it
+  # only from an external, cited estimate: deriving it from clean_label would let
+  # clean labels into the pipeline.
+  expected_noise_rate: null
+
+out_dir: artifacts/cifar10n_random_label3_resnet50
